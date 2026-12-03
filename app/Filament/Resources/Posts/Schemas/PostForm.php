@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Posts\Schemas;
 
+use App\Services\CloudinaryService;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
@@ -11,6 +12,8 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Filament\Forms\Components\Repeater;
 
 class PostForm
@@ -38,10 +41,11 @@ class PostForm
                 ->rows(3)
                 ->columnSpanFull(),
 
-            RichEditor::make('content_fr')
-                ->label('Contenu (Français)')
-                ->required()
-                ->columnSpanFull(),
+            self::contentEditor(
+                name: 'content_fr',
+                label: 'Contenu (Français)',
+                required: true,
+            ),
 
             Textarea::make('meta_description_fr')
                 ->label('Meta Description (Français)')
@@ -65,9 +69,10 @@ class PostForm
                 ->rows(3)
                 ->columnSpanFull(),
 
-            RichEditor::make('content_en')
-                ->label('Content (English)')
-                ->columnSpanFull(),
+            self::contentEditor(
+                name: 'content_en',
+                label: 'Content (English)',
+            ),
 
             Textarea::make('meta_description_en')
                 ->label('Meta Description (English)')
@@ -91,9 +96,10 @@ class PostForm
                 ->rows(3)
                 ->columnSpanFull(),
 
-            RichEditor::make('content_ht')
-                ->label('Kontni (Kreyòl)')
-                ->columnSpanFull(),
+            self::contentEditor(
+                name: 'content_ht',
+                label: 'Kontni (Kreyòl)',
+            ),
 
             Textarea::make('meta_description_ht')
                 ->label('Meta Description (Kreyòl)')
@@ -117,9 +123,10 @@ class PostForm
                 ->rows(3)
                 ->columnSpanFull(),
 
-            RichEditor::make('content_es')
-                ->label('Contenido (Español)')
-                ->columnSpanFull(),
+            self::contentEditor(
+                name: 'content_es',
+                label: 'Contenido (Español)',
+            ),
 
             Textarea::make('meta_description_es')
                 ->label('Meta Description (Español)')
@@ -248,5 +255,48 @@ class PostForm
                 ->default(now())
                 ->disabled(fn ($get) => ! $get('is_published')),
         ]);
+    }
+
+    private static function contentEditor(
+        string $name,
+        string $label,
+        bool $required = false,
+    ): RichEditor {
+        return RichEditor::make($name)
+            ->label($label)
+            ->required($required)
+            ->saveUploadedFileAttachmentUsing(
+                function (TemporaryUploadedFile $file): string {
+                    $path = $file->getRealPath();
+
+                    if ($path === false) {
+                        throw new \RuntimeException(
+                            'Impossible de lire le fichier temporaire.'
+                        );
+                    }
+
+                    return app(CloudinaryService::class)->upload(
+                        $path,
+                        'cledinfos/posts/content',
+                    );
+                }
+            )
+            ->getFileAttachmentUrlUsing(function ($file): ?string {
+                if (! is_string($file) || $file === '') {
+                    return null;
+                }
+
+                if (str_starts_with($file, 'https://res.cloudinary.com/')) {
+                    return $file;
+                }
+
+                // Keep resolving older attachments stored on the public disk.
+                $disk = Storage::disk('public');
+
+                return $disk->exists($file)
+                    ? $disk->url($file)
+                    : null;
+            })
+            ->columnSpanFull();
     }
 }
